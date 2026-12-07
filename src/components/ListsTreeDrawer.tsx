@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { ComponentRef, useMemo, useRef, useState } from 'react';
 import {
     Modal,
     PanResponder,
@@ -118,7 +118,7 @@ export const ListsTreeDrawer: React.FC<ListsTreeDrawerProps> = ({
     const [formFolderId, setFormFolderId] = useState<string | null>(null);
     const [savingForm, setSavingForm] = useState(false);
 
-    const dropRefs = useRef<Map<string, { view: View; info: DropTargetInfo }>>(new Map());
+    const dropRefs = useRef<Map<string, { view: ComponentRef<typeof View>; info: DropTargetInfo }>>(new Map());
     const measuredZones = useRef<MeasuredDropZone[]>([]);
 
     const sortedLists = useMemo(() => [...lists].sort((a, b) => a.order - b.order), [lists]);
@@ -142,7 +142,7 @@ export const ListsTreeDrawer: React.FC<ListsTreeDrawerProps> = ({
         return map;
     }, [sortedFolders, sortedLists]);
 
-    const registerDropRef = (key: string, info: DropTargetInfo) => (node: View | null) => {
+    const registerDropRef = (key: string, info: DropTargetInfo) => (node: ComponentRef<typeof View> | null) => {
         if (node) {
             dropRefs.current.set(key, { view: node, info });
         } else {
@@ -153,8 +153,11 @@ export const ListsTreeDrawer: React.FC<ListsTreeDrawerProps> = ({
     const measureAllDropZones = () => {
         const nextZones: MeasuredDropZone[] = [];
         dropRefs.current.forEach(({ view, info }) => {
-            if (typeof view.measureInWindow === 'function') {
-                view.measureInWindow((_x, y, _w, h) => {
+            const measurable = view as unknown as {
+                measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+            };
+            if (typeof measurable.measureInWindow === 'function') {
+                measurable.measureInWindow((_x: number, y: number, _w: number, h: number) => {
                     if (h > 0) {
                         nextZones.push({ info, top: y, bottom: y + h });
                     }
@@ -745,7 +748,11 @@ const styles = StyleSheet.create({
         padding: 4,
     },
     editorBackdrop: {
-        ...StyleSheet.absoluteFillObject,
+        position: 'absolute',
+        top: 0,
+        right: 0,
+        bottom: 0,
+        left: 0,
         backgroundColor: 'rgba(15,23,42,0.5)',
         justifyContent: 'center',
         padding: spacing[4],

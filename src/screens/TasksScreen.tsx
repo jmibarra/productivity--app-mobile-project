@@ -266,7 +266,7 @@ const TasksScreen: React.FC = () => {
                             />
                         }
                         ListFooterComponent={
-                            loadingMore ? <ActivityIndicator size="small" color={colors.accentPrimary} /> : null
+                            loadingMore ? <ActivityIndicator size="small" color={colors.accentPrimary} /> : undefined
                         }
                         renderItem={({ item }) => {
                             const itemList = item.list ? listById.get(item.list) : undefined;

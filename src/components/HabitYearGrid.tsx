@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { ComponentRef, useMemo, useRef, useState } from 'react';
 import { ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { HabitRecord } from '../types/api';
 import { colors, radius, spacing, typography } from '../theme/tokens';
@@ -69,7 +69,7 @@ export const HabitYearGrid: React.FC<HabitYearGridProps> = ({ records, goalTarge
     const today = useMemo(() => normalizeDay(endDate ?? new Date()), [endDate]);
     const todayKey = useMemo(() => formatDateKey(today), [today]);
     const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
-    const scrollRef = useRef<ScrollView | null>(null);
+    const scrollRef = useRef<ComponentRef<typeof ScrollView> | null>(null);
     const hasInitialScrolled = useRef(false);
 
     const { weeks, monthLabels, completedDaysCount, recordByDate } = useMemo(() => {
