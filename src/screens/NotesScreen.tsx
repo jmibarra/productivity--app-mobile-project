@@ -11,6 +11,21 @@ import { colors, radius, spacing, typography } from '../theme/tokens';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
+const SHORT_MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'] as const;
+
+const formatNoteDate = (dateStr?: string | null, fallbackIso?: string): { text: string; isCustom: boolean } => {
+    if (dateStr && /^\d{4}-\d{2}-\d{2}/.test(dateStr)) {
+        const [year, month, day] = dateStr.slice(0, 10).split('-').map(Number);
+        if (year && month >= 1 && month <= 12 && day >= 1 && day <= 31) {
+            return { text: `${day} ${SHORT_MONTHS[month - 1]} ${year}`, isCustom: true };
+        }
+    }
+    if (fallbackIso) {
+        return { text: new Date(fallbackIso).toLocaleDateString(), isCustom: false };
+    }
+    return { text: '', isCustom: false };
+};
+
 const NotesScreen: React.FC = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [notes, setNotes] = useState<Note[]>([]);
@@ -92,53 +107,60 @@ const NotesScreen: React.FC = () => {
                                 description="Crea una nota en Markdown desde el botón + o Nueva."
                             />
                         }
-                        renderItem={({ item }) => (
-                            <View style={[styles.card, { backgroundColor: item.color || '#FEF9C3' }]}>
-                                <View style={styles.cardHeader}>
-                                    <TouchableOpacity
-                                        style={styles.cardTitleWrap}
-                                        onPress={() => navigation.navigate('NoteEditor', { noteId: item._id, note: item })}
-                                    >
-                                        <Text style={styles.cardTitle} numberOfLines={1}>
-                                            {item.title}
-                                        </Text>
-                                    </TouchableOpacity>
-                                    <View style={styles.cardActions}>
+                        renderItem={({ item }) => {
+                            const { text: dateLabel, isCustom } = formatNoteDate(
+                                item.date,
+                                item.updatedAt || item.createdAt
+                            );
+                            return (
+                                <View style={[styles.card, { backgroundColor: item.color || '#FEF9C3' }]}>
+                                    <View style={styles.cardHeader}>
                                         <TouchableOpacity
-                                            onPress={() => void handleToggleFavorite(item)}
-                                            accessibilityLabel={`Favorita ${item.title}`}
+                                            style={styles.cardTitleWrap}
+                                            onPress={() => navigation.navigate('NoteEditor', { noteId: item._id, note: item })}
                                         >
-                                            <Ionicons
-                                                name={item.favorite ? 'star' : 'star-outline'}
-                                                size={18}
-                                                color={item.favorite ? colors.statusWarning : colors.textSecondary}
-                                            />
+                                            <Text style={styles.cardTitle} numberOfLines={1}>
+                                                {item.title}
+                                            </Text>
                                         </TouchableOpacity>
-                                        <TouchableOpacity
-                                            onPress={() => void handleDeleteNote(item._id)}
-                                            accessibilityLabel={`Eliminar nota ${item.title}`}
-                                        >
-                                            <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
-                                        </TouchableOpacity>
+                                        <View style={styles.cardActions}>
+                                            <TouchableOpacity
+                                                onPress={() => void handleToggleFavorite(item)}
+                                                accessibilityLabel={`Favorita ${item.title}`}
+                                            >
+                                                <Ionicons
+                                                    name={item.favorite ? 'star' : 'star-outline'}
+                                                    size={18}
+                                                    color={item.favorite ? colors.statusWarning : colors.textSecondary}
+                                                />
+                                            </TouchableOpacity>
+                                            <TouchableOpacity
+                                                onPress={() => void handleDeleteNote(item._id)}
+                                                accessibilityLabel={`Eliminar nota ${item.title}`}
+                                            >
+                                                <Ionicons name="trash-outline" size={18} color={colors.textSecondary} />
+                                            </TouchableOpacity>
+                                        </View>
                                     </View>
+
+                                    <TouchableOpacity
+                                        onPress={() => navigation.navigate('NoteEditor', { noteId: item._id, note: item })}
+                                        activeOpacity={0.85}
+                                    >
+                                        <Markdown>{item.content || '*Nota vacía*'}</Markdown>
+                                    </TouchableOpacity>
+
+                                    {dateLabel ? (
+                                        <View style={styles.dateRow}>
+                                            {isCustom ? (
+                                                <Ionicons name="calendar-outline" size={13} color={colors.textSecondary} />
+                                            ) : null}
+                                            <Text style={styles.dateText}>{dateLabel}</Text>
+                                        </View>
+                                    ) : null}
                                 </View>
-
-                                <TouchableOpacity
-                                    onPress={() => navigation.navigate('NoteEditor', { noteId: item._id, note: item })}
-                                    activeOpacity={0.85}
-                                >
-                                    <Markdown>{item.content || '*Nota vacía*'}</Markdown>
-                                </TouchableOpacity>
-
-                                <Text style={styles.dateText}>
-                                    {item.updatedAt
-                                        ? new Date(item.updatedAt).toLocaleDateString()
-                                        : item.createdAt
-                                        ? new Date(item.createdAt).toLocaleDateString()
-                                        : ''}
-                                </Text>
-                            </View>
-                        )}
+                            );
+                        }}
                     />
                 )}
             </View>
@@ -182,7 +204,14 @@ const styles = StyleSheet.create({
     cardTitleWrap: { flex: 1, paddingRight: spacing[2] },
     cardTitle: { fontSize: typography.base, fontWeight: '700', color: colors.textPrimary },
     cardActions: { flexDirection: 'row', gap: spacing[3] },
-    dateText: { marginTop: spacing[2], fontSize: typography.xs, color: colors.textSecondary, alignSelf: 'flex-end' },
+    dateRow: {
+        marginTop: spacing[2],
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'flex-end',
+        gap: 4,
+    },
+    dateText: { fontSize: typography.xs, color: colors.textSecondary, fontWeight: '500' },
 });
 
 export default NotesScreen;

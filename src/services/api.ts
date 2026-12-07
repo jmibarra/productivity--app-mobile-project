@@ -304,6 +304,7 @@ export const createNote = async (payload: {
     content: string;
     color: string;
     favorite?: boolean;
+    date?: string | null;
 }): Promise<Note> => {
     const { data } = await api.post<Note>('/notes', payload);
     return data;

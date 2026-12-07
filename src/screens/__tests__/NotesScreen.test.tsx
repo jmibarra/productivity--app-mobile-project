@@ -20,6 +20,7 @@ describe('NotesScreen', () => {
                     content: '**Markdown activo**',
                     favorite: false,
                     color: '#DBEAFE',
+                    date: '2026-12-20T00:00:00.000Z',
                     creator: 'u1',
                 },
             ],
@@ -36,6 +37,7 @@ describe('NotesScreen', () => {
         await waitFor(() => {
             expect(getByText('Nota móvil')).toBeTruthy();
             expect(getByText('**Markdown activo**')).toBeTruthy();
+            expect(getByText('20 dic 2026')).toBeTruthy();
         });
 
         fireEvent.press(getByLabelText('Eliminar nota Nota móvil'));

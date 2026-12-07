@@ -9,6 +9,7 @@ import { colors, notePalette, radius, spacing, typography } from '../theme/token
 import { AppButton } from '../components/ui/AppButton';
 import { AppInput } from '../components/ui/AppInput';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DatePickerField } from '../components/ui/DatePickerField';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'NoteEditor'>;
@@ -18,6 +19,7 @@ const NoteEditorScreen: React.FC<Props> = ({ navigation, route }) => {
     const [title, setTitle] = useState(existingNote?.title || '');
     const [content, setContent] = useState(existingNote?.content || '');
     const [color, setColor] = useState<string>(existingNote?.color || notePalette[0]);
+    const [date, setDate] = useState<string>(existingNote?.date ? existingNote.date.slice(0, 10) : '');
     const [favorite, setFavorite] = useState<boolean>(Boolean(existingNote?.favorite));
     const [previewMode, setPreviewMode] = useState(false);
     const [saving, setSaving] = useState(false);
@@ -37,12 +39,14 @@ const NoteEditorScreen: React.FC<Props> = ({ navigation, route }) => {
         setSaving(true);
         setError(null);
         try {
+            const normalizedDate = date.trim() || null;
             if (existingNote) {
                 await updateNote(existingNote._id, {
                     title: title.trim(),
                     content,
                     color,
                     favorite,
+                    date: normalizedDate,
                 });
             } else {
                 await createNote({
@@ -50,6 +54,7 @@ const NoteEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                     content,
                     color,
                     favorite,
+                    date: normalizedDate,
                 });
             }
             navigation.goBack();
@@ -90,6 +95,8 @@ const NoteEditorScreen: React.FC<Props> = ({ navigation, route }) => {
                 <ErrorBanner message={error} />
 
                 <AppInput label="Título" placeholder="Título de la nota" value={title} onChangeText={setTitle} />
+
+                <DatePickerField label="Fecha" value={date} onChange={setDate} placeholder="Sin fecha" />
 
                 {!previewMode ? (
                     <>
