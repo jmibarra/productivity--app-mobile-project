@@ -110,6 +110,7 @@ export type RootStackParamList = {
     TaskDetail: { taskId: string; task?: Task };
     NoteEditor: { noteId?: string; note?: Note } | undefined;
     HabitForm: { habitId?: string; habit?: Habit } | undefined;
+    HabitDetail: { habit: Habit };
 };
 
 export type MainTabParamList = {

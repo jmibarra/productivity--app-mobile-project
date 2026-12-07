@@ -182,7 +182,7 @@ const HabitsScreen: React.FC = () => {
                                     <View style={styles.cardTop}>
                                         <TouchableOpacity
                                             style={styles.titleWrap}
-                                            onPress={() => navigation.navigate('HabitForm', { habitId: item._id, habit: item })}
+                                            onPress={() => navigation.navigate('HabitDetail', { habit: item })}
                                         >
                                             <Text style={styles.habitName}>{item.name}</Text>
                                             <Text style={styles.metricsText}>
@@ -191,6 +191,12 @@ const HabitsScreen: React.FC = () => {
                                         </TouchableOpacity>
 
                                         <View style={styles.cardActions}>
+                                            <TouchableOpacity
+                                                onPress={() => navigation.navigate('HabitDetail', { habit: item })}
+                                                accessibilityLabel={`Ver vista anual de ${item.name}`}
+                                            >
+                                                <Ionicons name="grid-outline" size={18} color={colors.textSecondary} />
+                                            </TouchableOpacity>
                                             <TouchableOpacity
                                                 onPress={() => navigation.navigate('HabitForm', { habitId: item._id, habit: item })}
                                                 accessibilityLabel={`Editar hábito ${item.name}`}

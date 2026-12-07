@@ -18,6 +18,7 @@ import TaskDetailScreen from './src/screens/TaskDetailScreen';
 import CreateTaskScreen from './src/screens/CreateTaskScreen';
 import NoteEditorScreen from './src/screens/NoteEditorScreen';
 import HabitFormScreen from './src/screens/HabitFormScreen';
+import HabitDetailScreen from './src/screens/HabitDetailScreen';
 import CreateOptionsModal, { CreateOptionType } from './src/components/CreateOptionsModal';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -123,6 +124,7 @@ const AppNavigator: React.FC = () => {
                         <Stack.Screen name="CreateTask" component={CreateTaskScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="NoteEditor" component={NoteEditorScreen} options={{ headerShown: false }} />
                         <Stack.Screen name="HabitForm" component={HabitFormScreen} options={{ headerShown: false }} />
+                        <Stack.Screen name="HabitDetail" component={HabitDetailScreen} options={{ headerShown: false }} />
                     </>
                 )}
             </Stack.Navigator>
