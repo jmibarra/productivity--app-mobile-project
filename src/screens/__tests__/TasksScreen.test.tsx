@@ -3,6 +3,7 @@ import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import TasksScreen from '../TasksScreen';
 import { TaskPrioritySelector } from '../../components/TaskPriorityControl';
+import { DatePickerField } from '../../components/ui/DatePickerField';
 import { AuthContext } from '../../context/AuthContext';
 import * as api from '../../services/api';
 
@@ -75,5 +76,25 @@ describe('TasksScreen', () => {
 
         fireEvent.press(getByLabelText('Prioridad Alta'));
         expect(handleChange).toHaveBeenCalledWith(3);
+    });
+
+    it('permite seleccionar y limpiar fecha en DatePickerField sin texto libre', () => {
+        const handleChange = jest.fn();
+        const now = new Date();
+        const expectedToday = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(
+            now.getDate()
+        ).padStart(2, '0')}`;
+
+        const { getByLabelText, getByText, rerender } = render(
+            <DatePickerField label="Fecha límite" value="" onChange={handleChange} />
+        );
+
+        fireEvent.press(getByLabelText('Seleccionar Fecha límite'));
+        fireEvent.press(getByText('Hoy'));
+        expect(handleChange).toHaveBeenCalledWith(expectedToday);
+
+        rerender(<DatePickerField label="Fecha límite" value={expectedToday} onChange={handleChange} />);
+        fireEvent.press(getByLabelText('Limpiar Fecha límite'));
+        expect(handleChange).toHaveBeenLastCalledWith('');
     });
 });

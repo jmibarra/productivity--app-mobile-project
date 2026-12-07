@@ -8,6 +8,7 @@ import { colors, radius, spacing, typography } from '../theme/tokens';
 import { AppButton } from '../components/ui/AppButton';
 import { AppInput } from '../components/ui/AppInput';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
+import { DatePickerField } from '../components/ui/DatePickerField';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 import { TaskPrioritySelector } from '../components/TaskPriorityControl';
 
@@ -97,7 +98,7 @@ const TaskDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                     onChangeText={setDescription}
                     style={styles.textArea}
                 />
-                <AppInput label="Fecha límite (YYYY-MM-DD)" placeholder="2026-12-31" value={dueDate} onChangeText={setDueDate} />
+                <DatePickerField label="Fecha límite" value={dueDate} onChange={setDueDate} />
 
                 <View style={styles.switchRow}>
                     <Text style={styles.label}>Completada</Text>

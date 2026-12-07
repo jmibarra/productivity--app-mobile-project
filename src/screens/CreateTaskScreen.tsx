@@ -7,6 +7,7 @@ import { RootStackParamList, TaskList } from '../types/api';
 import { colors, radius, spacing, typography } from '../theme/tokens';
 import { AppButton } from '../components/ui/AppButton';
 import { AppInput } from '../components/ui/AppInput';
+import { DatePickerField } from '../components/ui/DatePickerField';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 import { TaskPrioritySelector } from '../components/TaskPriorityControl';
 
@@ -73,12 +74,7 @@ const CreateTaskScreen: React.FC<Props> = ({ navigation, route }) => {
                     onChangeText={setDescription}
                     style={styles.textArea}
                 />
-                <AppInput
-                    label="Fecha límite (YYYY-MM-DD)"
-                    placeholder="2026-12-31"
-                    value={dueDate}
-                    onChangeText={setDueDate}
-                />
+                <DatePickerField label="Fecha límite" value={dueDate} onChange={setDueDate} />
 
                 <Text style={styles.sectionLabel}>Prioridad</Text>
                 <TaskPrioritySelector value={priority} onChange={setPriority} />
