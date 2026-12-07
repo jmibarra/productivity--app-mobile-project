@@ -1,89 +1,59 @@
-# Aplicación de Productividad Mobile 📱
+# productivity-app-mobile-project
 
-¡Bienvenido al repositorio de la **Versión Mobile** de nuestra Aplicación de Tareas y Productividad! 🚀
-Este proyecto es el frontend mobile desarrollado con **React Native** y **Expo**, diseñado para llevar tu productividad a cualquier lugar.
+Aplicación móvil en **React Native + Expo 54 + TypeScript** para gestionar listas, tareas, notas en Markdown, hábitos y cuenta de usuario en paridad con Web y la API REST.
 
----
+## Requisitos previos
 
-## Características Principales
+- **Node.js** `>= 20` y `npm`
+- **Expo Go** o emulador iOS / Android
+- API (`productivity-app-ts-api-project`) ejecutándose localmente (puerto `3000`)
 
-- **Gestión de Tareas**: Visualiza y administra tus pendientes. 📝
-- **Notas y Hábitos**: Accede a tus notas y racha de hábitos. 📅
-- **Autenticación**: Login seguro integrado con nuestra API. 🔐
-- **Navegación Intuitiva**: Interfaz optimizada con pestañas para fácil acceso. 📲
+## Instalación y configuración
 
----
+1. Instala las dependencias:
 
-## Requisitos Previos
+```bash
+npm install
+```
 
-- [Node.js](https://nodejs.org/)
-- [Expo Go](https://expo.dev/client) en tu dispositivo móvil (Android/iOS) o un emulador configurado.
-- La API del proyecto corriendo localmente (ver: [productivity-app-ts-api-project](https://github.com/jmibarra/productivity-app-ts-api-project))
+2. Crea el archivo `.env` a partir de la plantilla:
 
-## Instalación y Ejecución
+```bash
+cp .env.example .env
+```
 
-1. **Clona el repositorio**:
+3. Configura la URL de la API en `.env`:
 
-   ```bash
-   git clone https://github.com/jmibarra/productivity--app-mobile-project.git
-   cd productivity-app-mobile-project
-   ```
+| Variable | Descripción | Nota de entorno |
+| --- | --- | --- |
+| `EXPO_PUBLIC_API_URL` | URL base del servidor API REST | En iOS simulator: `http://localhost:3000`; en emulador Android: `http://10.0.2.2:3000`; en dispositivo físico: `http://<IP_LOCAL>:3000` |
 
-2. **Instala las dependencias**:
+## Scripts disponibles
 
-   ```bash
-   npm install
-   ```
+| Comando | Descripción |
+| --- | --- |
+| `npm start` | Inicia Metro bundler de Expo |
+| `npm run ios` | Inicia en simulador iOS |
+| `npm run android` | Inicia en emulador Android |
+| `npm run typecheck` | Verifica tipos TypeScript (`tsc --noEmit`) |
+| `npm test` | Ejecuta las pruebas con Jest + React Native Testing Library |
 
-3. **Configura la API**:
-   Asegúrate de configurar la IP de tu servidor backend en `src/constants/config.js`.
+## Cómo probar en local
 
-   ```javascript
-   // src/constants/config.js
-   export const API_URL = "http://TU_IP_LOCAL:443";
-   // Ejemplo: http://192.168.1.13:443
-   ```
+### 1. Pruebas automatizadas y tipado
 
-   > **Nota**: Para dispositivos físicos, usa la IP de tu red local. Para emulador Android, `10.0.2.2` suele funcionar.
+```bash
+npm run typecheck
+npm test
+```
 
-4. **Inicia el proyecto**:
-   ```bash
-   npx expo start
-   ```
-   Escanea el código QR con Expo Go o presiona `a` (Android) / `i` (iOS) para abrir en emulador.
+### 2. Prueba manual integrada con la API y Web
 
----
-
-## Contribuye con Nosotros
-
-¡Todas las contribuciones son bienvenidas! 🎉
-
-### Pasos para contribuir:
-
-1. **Fork del repositorio**.
-2. **Clona tu fork**: `git clone https://github.com/TU_USUARIO/productivity--app-mobile-project.git`
-3. **Crea una rama**: `git checkout -b feature/nueva-funcionalidad`
-4. **Commitea tus cambios**: `git commit -m "Agrega nueva funcionalidad"`
-5. **Push a tu fork**: `git push origin feature/nueva-funcionalidad`
-6. **Abre un Pull Request**.
-
----
-
-## Reporta un Problema 🐛
-
-Si encuentras errores o tienes sugerencias, por favor abre un issue en nuestro tablero:
-👉 [Reportar Issue](https://github.com/jmibarra/productivity--app-mobile-project/issues)
-
----
-
-## Comunícate 📬
-
-Dudas o consultas: [jmibarra86@gmail.com](mailto:jmibarra86@gmail.com)
-
----
-
-## Apoyanos ☕
-
-Tu colaboración nos ayuda a seguir mejorando.
-
-[![Invitame un café en cafecito.app](https://cdn.cafecito.app/imgs/buttons/button_1.svg)](https://cafecito.app/jmibarradev)
+1. Levanta la API (`productivity-app-ts-api-project`) con `npm run dev` en el puerto `3000`.
+2. Inicia la app móvil con `npm start` (o `npm run ios` / `npm run android`).
+3. Valida:
+   - Registro e inicio de sesión (`Authorization: Bearer` + refresh automático en `expo-secure-store`).
+   - Gestión de listas (crear, editar, eliminar) y tareas (crear, editar, completar, eliminar).
+   - Creación, edición, eliminación y vista previa Markdown de notas con paleta de color compartida.
+   - Creación/edición/eliminación de hábitos y registro diario semanal con cálculo de racha.
+   - Edición de perfil, cierre de sesión y eliminación de cuenta en la pestaña **Cuenta**.
