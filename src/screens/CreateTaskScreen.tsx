@@ -8,14 +8,9 @@ import { colors, radius, spacing, typography } from '../theme/tokens';
 import { AppButton } from '../components/ui/AppButton';
 import { AppInput } from '../components/ui/AppInput';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
+import { TaskPrioritySelector } from '../components/TaskPriorityControl';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'CreateTask'>;
-
-const PRIORITIES = [
-    { value: 1, label: 'Baja' },
-    { value: 2, label: 'Media' },
-    { value: 3, label: 'Alta' },
-] as const;
 
 const CreateTaskScreen: React.FC<Props> = ({ navigation, route }) => {
     const [title, setTitle] = useState('');
@@ -86,19 +81,7 @@ const CreateTaskScreen: React.FC<Props> = ({ navigation, route }) => {
                 />
 
                 <Text style={styles.sectionLabel}>Prioridad</Text>
-                <View style={styles.row}>
-                    {PRIORITIES.map((item) => (
-                        <TouchableOpacity
-                            key={item.value}
-                            style={[styles.pill, priority === item.value && styles.pillActive]}
-                            onPress={() => setPriority(item.value)}
-                        >
-                            <Text style={[styles.pillText, priority === item.value && styles.pillTextActive]}>
-                                {item.label}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
+                <TaskPrioritySelector value={priority} onChange={setPriority} />
 
                 <Text style={styles.sectionLabel}>Lista</Text>
                 <View style={styles.rowWrap}>

@@ -21,6 +21,7 @@ import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 import { AppInput } from '../components/ui/AppInput';
 import { AppButton } from '../components/ui/AppButton';
+import { TaskPriorityBadge } from '../components/TaskPriorityControl';
 
 const TasksScreen: React.FC = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -265,6 +266,8 @@ const TasksScreen: React.FC = () => {
                                         </Text>
                                     ) : null}
                                 </TouchableOpacity>
+
+                                <TaskPriorityBadge priority={item.priority} />
 
                                 <TouchableOpacity
                                     onPress={() => void handleDeleteTask(item._id)}

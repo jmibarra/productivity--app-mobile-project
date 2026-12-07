@@ -9,6 +9,7 @@ import { AppButton } from '../components/ui/AppButton';
 import { AppInput } from '../components/ui/AppInput';
 import { ConfirmDialog } from '../components/ui/ConfirmDialog';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
+import { TaskPrioritySelector } from '../components/TaskPriorityControl';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TaskDetail'>;
 
@@ -104,19 +105,7 @@ const TaskDetailScreen: React.FC<Props> = ({ route, navigation }) => {
                 </View>
 
                 <Text style={styles.label}>Prioridad</Text>
-                <View style={styles.rowWrap}>
-                    {[1, 2, 3].map((val) => (
-                        <TouchableOpacity
-                            key={val}
-                            style={[styles.pill, priority === val && styles.pillActive]}
-                            onPress={() => setPriority(val)}
-                        >
-                            <Text style={[styles.pillText, priority === val && styles.pillTextActive]}>
-                                {val === 1 ? 'Baja' : val === 2 ? 'Media' : 'Alta'}
-                            </Text>
-                        </TouchableOpacity>
-                    ))}
-                </View>
+                <TaskPrioritySelector value={priority} onChange={setPriority} />
 
                 <Text style={styles.label}>Lista</Text>
                 <View style={styles.rowWrap}>
