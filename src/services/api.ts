@@ -9,6 +9,7 @@ import {
     HabitGoal,
     HabitRecord,
     HabitsResponse,
+    ListFolder,
     Note,
     NotesResponse,
     Task,
@@ -229,27 +230,61 @@ export const deleteUserAccount = async (userId: string): Promise<void> => {
     await api.delete(`/users/${userId}`);
 };
 
-// Listas
+// Listas y Carpetas
 export const getLists = async (): Promise<TaskList[]> => {
     const { data } = await api.get<TaskList[]>('/lists');
     return data;
 };
 
-export const createList = async (payload: { name: string; color?: string; icon?: string }): Promise<TaskList> => {
+export const createList = async (payload: {
+    name: string;
+    color?: string;
+    icon?: string;
+    folder?: string | null;
+}): Promise<TaskList> => {
     const { data } = await api.post<TaskList>('/lists', payload);
     return data;
 };
 
 export const updateList = async (
     id: string,
-    payload: { name?: string; color?: string; icon?: string }
+    payload: { name?: string; color?: string; icon?: string; folder?: string | null; order?: number }
 ): Promise<TaskList> => {
     const { data } = await api.patch<TaskList>(`/lists/${id}`, payload);
     return data;
 };
 
+export const reorderLists = async (
+    items: Array<{ id: string; order: number; folder: string | null }>
+): Promise<TaskList[]> => {
+    const { data } = await api.put<TaskList[]>('/lists/reorder', { items });
+    return data;
+};
+
 export const deleteList = async (id: string): Promise<void> => {
     await api.delete(`/lists/${id}`);
+};
+
+export const getListFolders = async (): Promise<ListFolder[]> => {
+    const { data } = await api.get<ListFolder[]>('/list-folders');
+    return data;
+};
+
+export const createListFolder = async (payload: { name: string; color?: string }): Promise<ListFolder> => {
+    const { data } = await api.post<ListFolder>('/list-folders', payload);
+    return data;
+};
+
+export const updateListFolder = async (
+    id: string,
+    payload: { name?: string; color?: string; order?: number }
+): Promise<ListFolder> => {
+    const { data } = await api.patch<ListFolder>(`/list-folders/${id}`, payload);
+    return data;
+};
+
+export const deleteListFolder = async (id: string): Promise<void> => {
+    await api.delete(`/list-folders/${id}`);
 };
 
 // Tareas

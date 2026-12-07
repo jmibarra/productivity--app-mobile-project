@@ -1,9 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
-    Modal,
-    ScrollView,
     StyleSheet,
     Switch,
     Text,
@@ -14,21 +12,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
-import { createList, deleteList, deleteTask, getLists, getTasks, updateList, updateTask } from '../services/api';
-import { RootStackParamList, Task, TaskList } from '../types/api';
+import {
+    createList,
+    createListFolder,
+    deleteList,
+    deleteListFolder,
+    deleteTask,
+    getListFolders,
+    getLists,
+    getTasks,
+    reorderLists,
+    updateList,
+    updateListFolder,
+    updateTask,
+} from '../services/api';
+import { ListFolder, RootStackParamList, Task, TaskList } from '../types/api';
 import { colors, radius, spacing, typography } from '../theme/tokens';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
-import { AppInput } from '../components/ui/AppInput';
-import { AppButton } from '../components/ui/AppButton';
 import { TaskPriorityBadge } from '../components/TaskPriorityControl';
+import { ListsTreeDrawer, ReorderListPayloadItem } from '../components/ListsTreeDrawer';
 
 const TasksScreen: React.FC = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
     const [tasks, setTasks] = useState<Task[]>([]);
     const [lists, setLists] = useState<TaskList[]>([]);
+    const [folders, setFolders] = useState<ListFolder[]>([]);
     const [selectedListId, setSelectedListId] = useState<string>('all');
     const [showUncompletedOnly, setShowUncompletedOnly] = useState(false);
+    const [drawerVisible, setDrawerVisible] = useState(false);
     const [page, setPage] = useState(1);
     const [hasMore, setHasMore] = useState(true);
     const [loading, setLoading] = useState(true);
@@ -36,16 +48,11 @@ const TasksScreen: React.FC = () => {
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
 
-    // Modal de gestión de listas (crear / editar / eliminar)
-    const [listModalVisible, setListModalVisible] = useState(false);
-    const [editingList, setEditingList] = useState<TaskList | null>(null);
-    const [listName, setListName] = useState('');
-    const [savingList, setSavingList] = useState(false);
-
-    const loadLists = useCallback(async () => {
+    const loadListsAndFolders = useCallback(async () => {
         try {
-            const data = await getLists();
-            setLists(data);
+            const [listsData, foldersData] = await Promise.all([getLists(), getListFolders()]);
+            setLists(listsData);
+            setFolders(foldersData);
         } catch {
             setError('No se pudieron cargar las listas.');
         }
@@ -85,9 +92,9 @@ const TasksScreen: React.FC = () => {
         useCallback(() => {
             setPage(1);
             setHasMore(true);
-            void loadLists();
+            void loadListsAndFolders();
             void loadTasks(1, true);
-        }, [loadLists, loadTasks])
+        }, [loadListsAndFolders, loadTasks])
     );
 
     const handleToggleComplete = async (task: Task) => {
@@ -110,29 +117,53 @@ const TasksScreen: React.FC = () => {
         }
     };
 
-    const openListModal = (list?: TaskList) => {
-        setEditingList(list || null);
-        setListName(list ? list.name : '');
-        setListModalVisible(true);
+    const handleCreateFolder = async (payload: { name: string; color?: string }) => {
+        try {
+            const created = await createListFolder(payload);
+            setFolders((prev) => [...prev, created]);
+        } catch {
+            setError('No se pudo crear la carpeta.');
+        }
     };
 
-    const handleSaveList = async () => {
-        if (!listName.trim()) return;
-        setSavingList(true);
+    const handleUpdateFolder = async (id: string, payload: { name?: string; color?: string }) => {
         try {
-            if (editingList) {
-                const updated = await updateList(editingList._id, { name: listName.trim() });
-                setLists((prev) => prev.map((l) => (l._id === updated._id ? updated : l)));
-            } else {
-                const created = await createList({ name: listName.trim(), color: colors.accentPrimary });
-                setLists((prev) => [...prev, created]);
-                setSelectedListId(created._id);
-            }
-            setListModalVisible(false);
+            const updated = await updateListFolder(id, payload);
+            setFolders((prev) => prev.map((f) => (f._id === updated._id ? updated : f)));
         } catch {
-            setError('No se pudo guardar la lista.');
-        } finally {
-            setSavingList(false);
+            setError('No se pudo actualizar la carpeta.');
+        }
+    };
+
+    const handleDeleteFolder = async (folder: ListFolder) => {
+        try {
+            await deleteListFolder(folder._id);
+            setFolders((prev) => prev.filter((f) => f._id !== folder._id));
+            setLists((prev) => prev.map((l) => (l.folder === folder._id ? { ...l, folder: null } : l)));
+        } catch {
+            setError('No se pudo eliminar la carpeta.');
+        }
+    };
+
+    const handleCreateList = async (payload: { name: string; color?: string; folder?: string | null }) => {
+        try {
+            const created = await createList(payload);
+            setLists((prev) => [...prev, created]);
+            setSelectedListId(created._id);
+        } catch {
+            setError('No se pudo crear la lista.');
+        }
+    };
+
+    const handleUpdateList = async (
+        id: string,
+        payload: { name?: string; color?: string; folder?: string | null }
+    ) => {
+        try {
+            const updated = await updateList(id, payload);
+            setLists((prev) => prev.map((l) => (l._id === updated._id ? updated : l)));
+        } catch {
+            setError('No se pudo actualizar la lista.');
         }
     };
 
@@ -143,13 +174,34 @@ const TasksScreen: React.FC = () => {
             if (selectedListId === list._id) {
                 setSelectedListId('all');
             }
-            setListModalVisible(false);
             void loadTasks(1, true);
         } catch {
             setError('No se pudo eliminar la lista.');
         }
     };
 
+    const handleReorderLists = async (items: ReorderListPayloadItem[]) => {
+        const prevSnapshot = lists;
+        const itemMap = new Map(items.map((item) => [item.id, item]));
+        setLists((prev) =>
+            prev
+                .map((list) => {
+                    const next = itemMap.get(list._id);
+                    return next ? { ...list, order: next.order, folder: next.folder } : list;
+                })
+                .sort((a, b) => a.order - b.order)
+        );
+        try {
+            const updated = await reorderLists(items);
+            setLists(updated);
+        } catch {
+            setLists(prevSnapshot);
+            setError('No se pudieron reordenar las listas.');
+        }
+    };
+
+    const listById = useMemo(() => new Map(lists.map((l) => [l._id, l])), [lists]);
+    const activeList = selectedListId === 'all' ? null : listById.get(selectedListId) ?? null;
     const filteredTasks = showUncompletedOnly ? tasks.filter((t) => !t.completed) : tasks;
 
     return (
@@ -164,44 +216,21 @@ const TasksScreen: React.FC = () => {
                 </View>
             </View>
 
-            <View style={styles.listsBar}>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.listsScroll}>
-                    <TouchableOpacity
-                        style={[styles.chip, selectedListId === 'all' && styles.chipActive]}
-                        onPress={() => setSelectedListId('all')}
-                    >
-                        <Text style={[styles.chipText, selectedListId === 'all' && styles.chipTextActive]}>Todas</Text>
-                    </TouchableOpacity>
-
-                    {lists.map((list) => {
-                        const active = selectedListId === list._id;
-                        return (
-                            <View key={list._id} style={styles.listChipWrap}>
-                                <TouchableOpacity
-                                    style={[styles.chip, active && styles.chipActive]}
-                                    onPress={() => setSelectedListId(list._id)}
-                                    onLongPress={() => openListModal(list)}
-                                >
-                                    <Text style={[styles.chipText, active && styles.chipTextActive]}>{list.name}</Text>
-                                </TouchableOpacity>
-                                {active && (
-                                    <TouchableOpacity
-                                        onPress={() => openListModal(list)}
-                                        accessibilityLabel={`Editar lista ${list.name}`}
-                                        style={styles.editListBtn}
-                                    >
-                                        <Ionicons name="pencil" size={14} color={colors.accentPrimary} />
-                                    </TouchableOpacity>
-                                )}
-                            </View>
-                        );
-                    })}
-
-                    <TouchableOpacity style={styles.addListChip} onPress={() => openListModal()}>
-                        <Ionicons name="add" size={16} color={colors.accentPrimary} />
-                        <Text style={styles.addListText}>Nueva lista</Text>
-                    </TouchableOpacity>
-                </ScrollView>
+            <View style={styles.treeTriggerBar}>
+                <TouchableOpacity
+                    style={styles.drawerTriggerBtn}
+                    onPress={() => setDrawerVisible(true)}
+                    accessibilityLabel="Abrir panel de listas y carpetas"
+                >
+                    <Ionicons name="menu-outline" size={20} color={colors.accentPrimary} />
+                    <Text style={styles.drawerTriggerTitle} numberOfLines={1}>
+                        {activeList ? activeList.name : 'Todas las tareas'}
+                    </Text>
+                    <View style={styles.folderCountBadge}>
+                        <Ionicons name="folder-outline" size={12} color={colors.textSecondary} />
+                        <Text style={styles.folderCountText}>{folders.length}</Text>
+                    </View>
+                </TouchableOpacity>
             </View>
 
             <View style={styles.body}>
@@ -239,69 +268,75 @@ const TasksScreen: React.FC = () => {
                         ListFooterComponent={
                             loadingMore ? <ActivityIndicator size="small" color={colors.accentPrimary} /> : null
                         }
-                        renderItem={({ item }) => (
-                            <View style={[styles.card, item.completed && styles.cardDone]}>
-                                <TouchableOpacity
-                                    onPress={() => void handleToggleComplete(item)}
-                                    style={styles.checkBtn}
-                                    accessibilityLabel={`Completar ${item.title}`}
-                                >
-                                    <Ionicons
-                                        name={item.completed ? 'checkmark-circle' : 'ellipse-outline'}
-                                        size={24}
-                                        color={item.completed ? colors.statusSuccess : colors.accentPrimary}
-                                    />
-                                </TouchableOpacity>
+                        renderItem={({ item }) => {
+                            const itemList = item.list ? listById.get(item.list) : undefined;
+                            return (
+                                <View style={[styles.card, item.completed && styles.cardDone]}>
+                                    <TouchableOpacity
+                                        onPress={() => void handleToggleComplete(item)}
+                                        style={styles.checkBtn}
+                                        accessibilityLabel={`Completar ${item.title}`}
+                                    >
+                                        <Ionicons
+                                            name={item.completed ? 'checkmark-circle' : 'ellipse-outline'}
+                                            size={24}
+                                            color={item.completed ? colors.statusSuccess : colors.accentPrimary}
+                                        />
+                                    </TouchableOpacity>
 
-                                <TouchableOpacity
-                                    style={styles.cardBody}
-                                    onPress={() => navigation.navigate('TaskDetail', { taskId: item._id, task: item })}
-                                >
-                                    <Text style={[styles.taskTitle, item.completed && styles.taskTitleDone]} numberOfLines={1}>
-                                        {item.title}
-                                    </Text>
-                                    {item.description ? (
-                                        <Text style={styles.taskDesc} numberOfLines={1}>
-                                            {item.description}
+                                    <TouchableOpacity
+                                        style={styles.cardBody}
+                                        onPress={() => navigation.navigate('TaskDetail', { taskId: item._id, task: item })}
+                                    >
+                                        <Text style={[styles.taskTitle, item.completed && styles.taskTitleDone]} numberOfLines={1}>
+                                            {item.title}
                                         </Text>
-                                    ) : null}
-                                </TouchableOpacity>
+                                        {item.description ? (
+                                            <Text style={styles.taskDesc} numberOfLines={1}>
+                                                {item.description}
+                                            </Text>
+                                        ) : null}
+                                        {itemList ? (
+                                            <Text style={styles.taskListLabel} numberOfLines={1}>
+                                                {itemList.name}
+                                            </Text>
+                                        ) : null}
+                                    </TouchableOpacity>
 
-                                <TaskPriorityBadge priority={item.priority} />
+                                    <TaskPriorityBadge priority={item.priority} />
 
-                                <TouchableOpacity
-                                    onPress={() => void handleDeleteTask(item._id)}
-                                    accessibilityLabel={`Eliminar tarea ${item.title}`}
-                                    style={styles.deleteBtn}
-                                >
-                                    <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
-                                </TouchableOpacity>
-                            </View>
-                        )}
+                                    <TouchableOpacity
+                                        onPress={() => void handleDeleteTask(item._id)}
+                                        accessibilityLabel={`Eliminar tarea ${item.title}`}
+                                        style={styles.deleteBtn}
+                                    >
+                                        <Ionicons name="trash-outline" size={18} color={colors.textMuted} />
+                                    </TouchableOpacity>
+                                </View>
+                            );
+                        }}
                     />
                 )}
             </View>
 
-            <Modal visible={listModalVisible} transparent animationType="fade" onRequestClose={() => setListModalVisible(false)}>
-                <View style={styles.modalOverlay}>
-                    <View style={styles.modalCard}>
-                        <Text style={styles.modalTitle}>{editingList ? 'Editar lista' : 'Nueva lista'}</Text>
-                        <AppInput label="Nombre de la lista" value={listName} onChangeText={setListName} placeholder="Ej. Trabajo" />
-                        <View style={styles.modalActions}>
-                            {editingList && (
-                                <AppButton
-                                    title="Eliminar"
-                                    variant="danger"
-                                    onPress={() => void handleDeleteList(editingList)}
-                                    style={styles.modalBtn}
-                                />
-                            )}
-                            <AppButton title="Cancelar" variant="outline" onPress={() => setListModalVisible(false)} style={styles.modalBtn} />
-                            <AppButton title="Guardar" loading={savingList} onPress={() => void handleSaveList()} style={styles.modalBtn} />
-                        </View>
-                    </View>
-                </View>
-            </Modal>
+            <ListsTreeDrawer
+                visible={drawerVisible}
+                lists={lists}
+                folders={folders}
+                selectedListId={selectedListId}
+                onClose={() => setDrawerVisible(false)}
+                onSelectList={(id) => {
+                    setSelectedListId(id);
+                    setPage(1);
+                }}
+                onCreateFolder={handleCreateFolder}
+                onUpdateFolder={handleUpdateFolder}
+                onDeleteFolder={handleDeleteFolder}
+                onCreateList={handleCreateList}
+                onUpdateList={handleUpdateList}
+                onDeleteList={handleDeleteList}
+                onReorderLists={handleReorderLists}
+            />
         </SafeAreaView>
     );
 };
@@ -321,40 +356,46 @@ const styles = StyleSheet.create({
     headerTitle: { fontSize: typography.xl, fontWeight: '700', color: colors.textPrimary },
     filterRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
     filterText: { fontSize: typography.xs, color: colors.textSecondary, fontWeight: '600' },
-    listsBar: {
+    treeTriggerBar: {
         backgroundColor: colors.bgSurface,
         borderBottomWidth: 1,
         borderBottomColor: colors.borderDefault,
+        paddingHorizontal: spacing[4],
         paddingVertical: spacing[2],
     },
-    listsScroll: { paddingHorizontal: spacing[4], gap: spacing[2], alignItems: 'center' },
-    listChipWrap: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-    chip: {
-        paddingHorizontal: spacing[3],
-        paddingVertical: 6,
-        borderRadius: 999,
+    drawerTriggerBtn: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing[2],
+        borderRadius: radius.md,
         borderWidth: 1,
         borderColor: colors.borderDefault,
         backgroundColor: colors.bgSubtle,
+        paddingHorizontal: spacing[3],
+        paddingVertical: 8,
     },
-    chipActive: {
-        borderColor: colors.accentPrimary,
-        backgroundColor: colors.accentSoft,
+    drawerTriggerTitle: {
+        flex: 1,
+        fontSize: typography.sm,
+        fontWeight: '600',
+        color: colors.textPrimary,
     },
-    chipText: { fontSize: typography.xs, fontWeight: '600', color: colors.textSecondary },
-    chipTextActive: { color: colors.accentPrimary },
-    editListBtn: { padding: 4 },
-    addListChip: {
+    folderCountBadge: {
         flexDirection: 'row',
         alignItems: 'center',
         gap: 4,
-        paddingHorizontal: spacing[3],
-        paddingVertical: 6,
-        borderRadius: 999,
+        backgroundColor: colors.bgSurface,
+        borderRadius: radius.sm,
+        paddingHorizontal: 6,
+        paddingVertical: 2,
         borderWidth: 1,
-        borderColor: colors.accentPrimary,
+        borderColor: colors.borderDefault,
     },
-    addListText: { fontSize: typography.xs, fontWeight: '600', color: colors.accentPrimary },
+    folderCountText: {
+        fontSize: 11,
+        fontWeight: '600',
+        color: colors.textSecondary,
+    },
     body: { flex: 1, paddingHorizontal: spacing[4] },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     listContent: { paddingTop: spacing[3], paddingBottom: 110, gap: spacing[2] },
@@ -373,12 +414,13 @@ const styles = StyleSheet.create({
     taskTitle: { fontSize: typography.base, fontWeight: '600', color: colors.textPrimary },
     taskTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
     taskDesc: { marginTop: 2, fontSize: typography.xs, color: colors.textSecondary },
+    taskListLabel: {
+        marginTop: 4,
+        fontSize: 11,
+        fontWeight: '600',
+        color: colors.accentPrimary,
+    },
     deleteBtn: { paddingLeft: spacing[2], paddingVertical: 4 },
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.45)', justifyContent: 'center', padding: spacing[4] },
-    modalCard: { backgroundColor: colors.bgSurface, borderRadius: radius.lg, padding: spacing[5] },
-    modalTitle: { fontSize: typography.lg, fontWeight: '700', color: colors.textPrimary, marginBottom: spacing[4] },
-    modalActions: { flexDirection: 'row', gap: spacing[2], marginTop: spacing[2] },
-    modalBtn: { flex: 1 },
 });
 
 export default TasksScreen;

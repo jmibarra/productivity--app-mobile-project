@@ -10,14 +10,24 @@ import * as api from '../../services/api';
 jest.mock('../../services/api', () => ({
     getTasks: jest.fn(),
     getLists: jest.fn(),
+    getListFolders: jest.fn(),
+    createListFolder: jest.fn(),
+    updateListFolder: jest.fn(),
+    deleteListFolder: jest.fn(),
     updateTask: jest.fn(),
     deleteTask: jest.fn(),
     createList: jest.fn(),
     updateList: jest.fn(),
+    reorderLists: jest.fn(),
     deleteList: jest.fn(),
 }));
 
 describe('TasksScreen', () => {
+    beforeEach(() => {
+        jest.clearAllMocks();
+        (api.getListFolders as jest.Mock).mockResolvedValue([]);
+    });
+
     it('renderiza tareas, listas y permite eliminar una tarea', async () => {
         (api.getLists as jest.Mock).mockResolvedValue([
             { _id: 'l1', name: 'Trabajo', order: 1, creator: 'u1' },
@@ -96,5 +106,67 @@ describe('TasksScreen', () => {
         rerender(<DatePickerField label="Fecha límite" value={expectedToday} onChange={handleChange} />);
         fireEvent.press(getByLabelText('Limpiar Fecha límite'));
         expect(handleChange).toHaveBeenLastCalledWith('');
+    });
+
+    it('abre el panel lateral en árbol con carpetas y permite crear una nueva carpeta', async () => {
+        (api.getListFolders as jest.Mock).mockResolvedValue([
+            { _id: 'f1', name: 'Proyectos', order: 0, creator: 'u1' },
+        ]);
+        (api.getLists as jest.Mock).mockResolvedValue([
+            { _id: 'l1', name: 'Backend', order: 0, folder: 'f1', creator: 'u1' },
+        ]);
+        (api.getTasks as jest.Mock).mockResolvedValue({ tasks: [], count: 0 });
+        (api.createListFolder as jest.Mock).mockResolvedValue({
+            _id: 'f2',
+            name: 'Hogar',
+            order: 1,
+            creator: 'u1',
+        });
+
+        const { getByLabelText, getByText, getByPlaceholderText } = render(
+            <NavigationContainer>
+                <AuthContext.Provider
+                    value={{
+                        userToken: 'tok',
+                        userInfo: { _id: 'u1', email: 'test@example.com', username: 'testu', fullName: 'Test User' },
+                        isLoading: false,
+                        login: async () => {},
+                        register: async () => {},
+                        logout: async () => {},
+                        updateProfile: async () => ({
+                            _id: 'u1',
+                            email: 'test@example.com',
+                            username: 'testu',
+                            fullName: 'Test User',
+                        }),
+                        deleteAccount: async () => {},
+                    }}
+                >
+                    <TasksScreen />
+                </AuthContext.Provider>
+            </NavigationContainer>
+        );
+
+        await waitFor(() => {
+            expect(getByLabelText('Abrir panel de listas y carpetas')).toBeTruthy();
+        });
+
+        fireEvent.press(getByLabelText('Abrir panel de listas y carpetas'));
+
+        await waitFor(() => {
+            expect(getByText('Proyectos (1)')).toBeTruthy();
+            expect(getByText('Backend')).toBeTruthy();
+        });
+
+        fireEvent.press(getByLabelText('Nueva carpeta'));
+        fireEvent.changeText(getByPlaceholderText('Ej. Proyectos'), 'Hogar');
+        fireEvent.press(getByText('Guardar'));
+
+        await waitFor(() => {
+            expect(api.createListFolder).toHaveBeenCalledWith({
+                name: 'Hogar',
+                color: '#475569',
+            });
+        });
     });
 });

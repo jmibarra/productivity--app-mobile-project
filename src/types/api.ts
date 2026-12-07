@@ -12,11 +12,22 @@ export interface AuthSessionResponse {
     refreshToken: string;
 }
 
+export interface ListFolder {
+    _id: string;
+    name: string;
+    color?: string;
+    order: number;
+    creator: string;
+    createdAt?: string;
+    updatedAt?: string;
+}
+
 export interface TaskList {
     _id: string;
     name: string;
     icon?: string;
     color?: string;
+    folder?: string | null;
     order: number;
     creator: string;
     createdAt?: string;
