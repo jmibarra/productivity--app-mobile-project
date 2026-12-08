@@ -12,6 +12,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Ionicons } from '@expo/vector-icons';
+import { useAuth } from '../context/AuthContext';
 import {
     createList,
     createListFolder,
@@ -31,14 +32,42 @@ import { colors, radius, spacing, typography } from '../theme/tokens';
 import { EmptyState } from '../components/ui/EmptyState';
 import { ErrorBanner } from '../components/ui/ErrorBanner';
 import { TaskPriorityBadge } from '../components/TaskPriorityControl';
-import { ListsTreeDrawer, ReorderListPayloadItem } from '../components/ListsTreeDrawer';
+import {
+    ListsTreeDrawer,
+    ReorderListPayloadItem,
+    SmartTaskView,
+    TaskDrawerCounts,
+} from '../components/ListsTreeDrawer';
+
+const formatLocalDateKey = (date: Date): string => {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+};
+
+const addDaysLocal = (date: Date, days: number): Date => {
+    const next = new Date(date.getFullYear(), date.getMonth(), date.getDate());
+    next.setDate(next.getDate() + days);
+    return next;
+};
+
+const SMART_VIEW_TITLES: Record<SmartTaskView, string> = {
+    all: 'Buzón de entrada',
+    today: 'Hoy',
+    tomorrow: 'Mañana',
+    next7: 'Próximos 7 días',
+};
 
 const TasksScreen: React.FC = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
+    const { userInfo } = useAuth();
     const [tasks, setTasks] = useState<Task[]>([]);
+    const [allTasksForCounts, setAllTasksForCounts] = useState<Task[]>([]);
     const [lists, setLists] = useState<TaskList[]>([]);
     const [folders, setFolders] = useState<ListFolder[]>([]);
     const [selectedListId, setSelectedListId] = useState<string>('all');
+    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('all');
     const [showUncompletedOnly, setShowUncompletedOnly] = useState(false);
     const [drawerVisible, setDrawerVisible] = useState(false);
     const [page, setPage] = useState(1);
@@ -50,9 +79,14 @@ const TasksScreen: React.FC = () => {
 
     const loadListsAndFolders = useCallback(async () => {
         try {
-            const [listsData, foldersData] = await Promise.all([getLists(), getListFolders()]);
+            const [listsData, foldersData, summaryData] = await Promise.all([
+                getLists(),
+                getListFolders(),
+                getTasks(1, 100, 'createdAt', 'desc', 'all'),
+            ]);
             setLists(listsData);
             setFolders(foldersData);
+            setAllTasksForCounts(summaryData.tasks || []);
         } catch {
             setError('No se pudieron cargar las listas.');
         }
@@ -100,10 +134,14 @@ const TasksScreen: React.FC = () => {
     const handleToggleComplete = async (task: Task) => {
         const nextCompleted = !task.completed;
         setTasks((prev) => prev.map((t) => (t._id === task._id ? { ...t, completed: nextCompleted } : t)));
+        setAllTasksForCounts((prev) => prev.map((t) => (t._id === task._id ? { ...t, completed: nextCompleted } : t)));
         try {
             await updateTask(task._id, { completed: nextCompleted });
         } catch {
             setTasks((prev) => prev.map((t) => (t._id === task._id ? { ...t, completed: task.completed } : t)));
+            setAllTasksForCounts((prev) =>
+                prev.map((t) => (t._id === task._id ? { ...t, completed: task.completed } : t))
+            );
             setError('No se pudo actualizar la tarea.');
         }
     };
@@ -112,6 +150,7 @@ const TasksScreen: React.FC = () => {
         try {
             await deleteTask(taskId);
             setTasks((prev) => prev.filter((t) => t._id !== taskId));
+            setAllTasksForCounts((prev) => prev.filter((t) => t._id !== taskId));
         } catch {
             setError('No se pudo eliminar la tarea.');
         }
@@ -145,11 +184,17 @@ const TasksScreen: React.FC = () => {
         }
     };
 
-    const handleCreateList = async (payload: { name: string; color?: string; folder?: string | null }) => {
+    const handleCreateList = async (payload: {
+        name: string;
+        icon?: string;
+        color?: string;
+        folder?: string | null;
+    }) => {
         try {
             const created = await createList(payload);
             setLists((prev) => [...prev, created]);
             setSelectedListId(created._id);
+            setSelectedSmartView('all');
         } catch {
             setError('No se pudo crear la lista.');
         }
@@ -157,7 +202,7 @@ const TasksScreen: React.FC = () => {
 
     const handleUpdateList = async (
         id: string,
-        payload: { name?: string; color?: string; folder?: string | null }
+        payload: { name?: string; icon?: string; color?: string; folder?: string | null }
     ) => {
         try {
             const updated = await updateList(id, payload);
@@ -200,9 +245,59 @@ const TasksScreen: React.FC = () => {
         }
     };
 
+    const todayDate = new Date();
+    const todayKey = formatLocalDateKey(todayDate);
+    const tomorrowKey = formatLocalDateKey(addDaysLocal(todayDate, 1));
+    const next7EndKey = formatLocalDateKey(addDaysLocal(todayDate, 7));
+
+    const summarySource = allTasksForCounts.length > 0 ? allTasksForCounts : tasks;
+
+    const counts: TaskDrawerCounts = useMemo(() => {
+        const byList: Record<string, number> = {};
+        let all = 0;
+        let today = 0;
+        let tomorrow = 0;
+        let next7 = 0;
+
+        for (const task of summarySource) {
+            if (task.completed) continue;
+            all += 1;
+            if (task.list) {
+                byList[task.list] = (byList[task.list] ?? 0) + 1;
+            }
+            const dueKey = task.dueDate?.slice(0, 10);
+            if (dueKey) {
+                if (dueKey === todayKey) today += 1;
+                if (dueKey === tomorrowKey) tomorrow += 1;
+                if (dueKey >= todayKey && dueKey <= next7EndKey) next7 += 1;
+            }
+        }
+
+        return { all, today, tomorrow, next7, byList };
+    }, [summarySource, todayKey, tomorrowKey, next7EndKey]);
+
+    const isSmartDateFilter = selectedListId === 'all' && selectedSmartView !== 'all';
+
+    const baseTasks = useMemo(() => {
+        if (!isSmartDateFilter) return tasks;
+
+        return summarySource.filter((task) => {
+            if (task.completed) return false;
+            const dueKey = task.dueDate?.slice(0, 10);
+            if (!dueKey) return false;
+            if (selectedSmartView === 'today') return dueKey === todayKey;
+            if (selectedSmartView === 'tomorrow') return dueKey === tomorrowKey;
+            return dueKey >= todayKey && dueKey <= next7EndKey;
+        });
+    }, [isSmartDateFilter, tasks, summarySource, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
+
     const listById = useMemo(() => new Map(lists.map((l) => [l._id, l])), [lists]);
     const activeList = selectedListId === 'all' ? null : listById.get(selectedListId) ?? null;
-    const filteredTasks = showUncompletedOnly ? tasks.filter((t) => !t.completed) : tasks;
+    const filteredTasks = showUncompletedOnly ? baseTasks.filter((t) => !t.completed) : baseTasks;
+
+    const triggerTitle = activeList
+        ? `${activeList.icon ? `${activeList.icon} ` : ''}${activeList.name}`
+        : SMART_VIEW_TITLES[selectedSmartView];
 
     return (
         <SafeAreaView style={styles.safe}>
@@ -224,7 +319,7 @@ const TasksScreen: React.FC = () => {
                 >
                     <Ionicons name="menu-outline" size={20} color={colors.accentPrimary} />
                     <Text style={styles.drawerTriggerTitle} numberOfLines={1}>
-                        {activeList ? activeList.name : 'Todas las tareas'}
+                        {triggerTitle}
                     </Text>
                     <View style={styles.folderCountBadge}>
                         <Ionicons name="folder-outline" size={12} color={colors.textSecondary} />
@@ -248,10 +343,11 @@ const TasksScreen: React.FC = () => {
                         onRefresh={() => {
                             setRefreshing(true);
                             setPage(1);
+                            void loadListsAndFolders();
                             void loadTasks(1, true);
                         }}
                         onEndReached={() => {
-                            if (!loadingMore && hasMore && !loading) {
+                            if (!isSmartDateFilter && !loadingMore && hasMore && !loading) {
                                 const nextPage = page + 1;
                                 setPage(nextPage);
                                 void loadTasks(nextPage, false);
@@ -288,7 +384,10 @@ const TasksScreen: React.FC = () => {
                                         style={styles.cardBody}
                                         onPress={() => navigation.navigate('TaskDetail', { taskId: item._id, task: item })}
                                     >
-                                        <Text style={[styles.taskTitle, item.completed && styles.taskTitleDone]} numberOfLines={1}>
+                                        <Text
+                                            style={[styles.taskTitle, item.completed && styles.taskTitleDone]}
+                                            numberOfLines={1}
+                                        >
                                             {item.title}
                                         </Text>
                                         {item.description ? (
@@ -298,6 +397,7 @@ const TasksScreen: React.FC = () => {
                                         ) : null}
                                         {itemList ? (
                                             <Text style={styles.taskListLabel} numberOfLines={1}>
+                                                {itemList.icon ? `${itemList.icon} ` : ''}
                                                 {itemList.name}
                                             </Text>
                                         ) : null}
@@ -321,12 +421,23 @@ const TasksScreen: React.FC = () => {
 
             <ListsTreeDrawer
                 visible={drawerVisible}
+                userName={userInfo?.fullName || userInfo?.username}
                 lists={lists}
                 folders={folders}
                 selectedListId={selectedListId}
+                selectedSmartView={selectedSmartView}
+                counts={counts}
                 onClose={() => setDrawerVisible(false)}
+                onSelectSmartView={(view) => {
+                    setSelectedSmartView(view);
+                    setSelectedListId('all');
+                    setPage(1);
+                }}
                 onSelectList={(id) => {
                     setSelectedListId(id);
+                    if (id !== 'all') {
+                        setSelectedSmartView('all');
+                    }
                     setPage(1);
                 }}
                 onCreateFolder={handleCreateFolder}

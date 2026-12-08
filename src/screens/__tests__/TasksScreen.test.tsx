@@ -154,12 +154,14 @@ describe('TasksScreen', () => {
         fireEvent.press(getByLabelText('Abrir panel de listas y carpetas'));
 
         await waitFor(() => {
-            expect(getByText('Proyectos (1)')).toBeTruthy();
+            expect(getByText('Proyectos')).toBeTruthy();
             expect(getByText('Backend')).toBeTruthy();
+            expect(getByText('Hoy')).toBeTruthy();
         });
 
+        fireEvent.press(getByLabelText('Añadir lista o carpeta'));
         fireEvent.press(getByLabelText('Nueva carpeta'));
-        fireEvent.changeText(getByPlaceholderText('Ej. Proyectos'), 'Hogar');
+        fireEvent.changeText(getByPlaceholderText('Ej. Personal'), 'Hogar');
         fireEvent.press(getByText('Guardar'));
 
         await waitFor(() => {
