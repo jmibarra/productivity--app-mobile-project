@@ -15,12 +15,12 @@ import { colors, radius, spacing, typography } from '../theme/tokens';
 import { AppButton } from './ui/AppButton';
 import { AppInput } from './ui/AppInput';
 
-export type SmartTaskView = 'all' | 'today' | 'tomorrow' | 'next7';
+export type SmartTaskView = 'inbox' | 'today' | 'tomorrow' | 'next7';
 
 export const LIST_ICONS = ['📋', '👤', '♻️', '🏠', '💼', '📌', '🎯', '🛒', '📚', '💡', '🏋️', '✈️'] as const;
 
 export interface TaskDrawerCounts {
-    all: number;
+    inbox: number;
     today: number;
     tomorrow: number;
     next7: number;
@@ -404,7 +404,7 @@ export const ListsTreeDrawer: React.FC<ListsTreeDrawerProps> = ({
         icon: keyof typeof Ionicons.glyphMap;
         iconColor: string;
     }> = [
-        { id: 'all', label: 'Buzón de entrada', count: counts.all, icon: 'mail-outline', iconColor: '#EA580C' },
+        { id: 'inbox', label: 'Bandeja de entrada', count: counts.inbox, icon: 'mail-outline', iconColor: '#EA580C' },
         { id: 'today', label: 'Hoy', count: counts.today, icon: 'calendar-outline', iconColor: '#EA580C' },
         { id: 'tomorrow', label: 'Mañana', count: counts.tomorrow, icon: 'sunny-outline', iconColor: '#F59E0B' },
         {

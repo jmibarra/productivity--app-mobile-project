@@ -34,13 +34,28 @@ describe('TasksScreen', () => {
         ]);
         (api.getTasks as jest.Mock).mockResolvedValue({
             tasks: [
-                { _id: 't1', title: 'Revisar entrega', completed: false, priority: 3, creator: 'u1', list: 'l1' },
+                {
+                    _id: 't1',
+                    title: 'Revisar entrega',
+                    completed: false,
+                    priority: 3,
+                    creator: 'u1',
+                    list: null,
+                },
+                {
+                    _id: 't2',
+                    title: 'Ya en trabajo',
+                    completed: false,
+                    priority: 2,
+                    creator: 'u1',
+                    list: 'l1',
+                },
             ],
-            count: 1,
+            count: 2,
         });
         (api.deleteTask as jest.Mock).mockResolvedValue(undefined);
 
-        const { getByText, getByLabelText } = render(
+        const { getByText, getByLabelText, queryByText } = render(
             <NavigationContainer>
                 <AuthContext.Provider
                     value={{
@@ -66,13 +81,19 @@ describe('TasksScreen', () => {
 
         await waitFor(() => {
             expect(getByText('Revisar entrega')).toBeTruthy();
-            expect(getByText('Trabajo')).toBeTruthy();
+            expect(queryByText('Ya en trabajo')).toBeNull();
+            expect(getByLabelText('Arrastrar tarea Revisar entrega')).toBeTruthy();
             expect(getByLabelText('Prioridad Alta')).toBeTruthy();
         });
 
         fireEvent.press(getByLabelText('Eliminar tarea Revisar entrega'));
         await waitFor(() => {
             expect(api.deleteTask).toHaveBeenCalledWith('t1');
+        });
+
+        fireEvent.press(getByLabelText('Abrir panel de listas y carpetas'));
+        await waitFor(() => {
+            expect(getByText('Trabajo')).toBeTruthy();
         });
     });
 

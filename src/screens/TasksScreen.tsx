@@ -1,7 +1,9 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { ComponentRef, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     ActivityIndicator,
     FlatList,
+    PanResponder,
+    ScrollView,
     StyleSheet,
     Switch,
     Text,
@@ -53,11 +55,67 @@ const addDaysLocal = (date: Date, days: number): Date => {
 };
 
 const SMART_VIEW_TITLES: Record<SmartTaskView, string> = {
-    all: 'Buzón de entrada',
+    inbox: 'Bandeja de entrada',
     today: 'Hoy',
     tomorrow: 'Mañana',
     next7: 'Próximos 7 días',
 };
+
+interface TaskDragHandleProps {
+    label: string;
+    onStart: (startY: number) => void;
+    onMove: (moveX: number, moveY: number) => void;
+    onEnd: (moveX: number, moveY: number) => void;
+    onCancel: () => void;
+}
+
+/**
+ * Manejador táctil estable con PanResponder para arrastrar tareas hacia una lista destino.
+ */
+const TaskDragHandle: React.FC<TaskDragHandleProps> = ({ label, onStart, onMove, onEnd, onCancel }) => {
+    const callbacksRef = useRef({ onStart, onMove, onEnd, onCancel });
+    callbacksRef.current = { onStart, onMove, onEnd, onCancel };
+
+    const panResponder = useMemo(
+        () =>
+            PanResponder.create({
+                onStartShouldSetPanResponder: () => true,
+                onStartShouldSetPanResponderCapture: () => true,
+                onMoveShouldSetPanResponder: () => true,
+                onMoveShouldSetPanResponderCapture: () => true,
+                onPanResponderTerminationRequest: () => false,
+                onShouldBlockNativeResponder: () => true,
+                onPanResponderGrant: (_evt, gestureState) => {
+                    callbacksRef.current.onStart(gestureState.y0 || gestureState.moveY);
+                },
+                onPanResponderMove: (_evt, gestureState) => {
+                    callbacksRef.current.onMove(gestureState.moveX, gestureState.moveY);
+                },
+                onPanResponderRelease: (_evt, gestureState) => {
+                    callbacksRef.current.onEnd(gestureState.moveX, gestureState.moveY);
+                },
+                onPanResponderTerminate: () => {
+                    callbacksRef.current.onCancel();
+                },
+            }),
+        []
+    );
+
+    return (
+        <View {...panResponder.panHandlers} style={styles.taskDragHandle} accessibilityLabel={label}>
+            <Ionicons name="reorder-two" size={18} color={colors.textMuted} />
+        </View>
+    );
+};
+
+interface MeasuredListTarget {
+    key: string;
+    listId: string | null;
+    left: number;
+    right: number;
+    top: number;
+    bottom: number;
+}
 
 const TasksScreen: React.FC = () => {
     const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
@@ -67,7 +125,7 @@ const TasksScreen: React.FC = () => {
     const [lists, setLists] = useState<TaskList[]>([]);
     const [folders, setFolders] = useState<ListFolder[]>([]);
     const [selectedListId, setSelectedListId] = useState<string>('all');
-    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('all');
+    const [selectedSmartView, setSelectedSmartView] = useState<SmartTaskView>('inbox');
     const [showUncompletedOnly, setShowUncompletedOnly] = useState(false);
     const [drawerVisible, setDrawerVisible] = useState(false);
     const [page, setPage] = useState(1);
@@ -76,6 +134,15 @@ const TasksScreen: React.FC = () => {
     const [refreshing, setRefreshing] = useState(false);
     const [loadingMore, setLoadingMore] = useState(false);
     const [error, setError] = useState<string | null>(null);
+
+    // Estado para drag-and-drop de tareas hacia listas
+    const [draggingTask, setDraggingTask] = useState<Task | null>(null);
+    const [ghostTop, setGhostTop] = useState(0);
+    const [activeDropKey, setActiveDropKey] = useState<string | null>(null);
+    const bodyRef = useRef<ComponentRef<typeof View> | null>(null);
+    const bodyTopRef = useRef(0);
+    const dropChipRefs = useRef<Map<string, { view: ComponentRef<typeof View>; listId: string | null }>>(new Map());
+    const measuredTargets = useRef<MeasuredListTarget[]>([]);
 
     const loadListsAndFolders = useCallback(async () => {
         try {
@@ -130,6 +197,122 @@ const TasksScreen: React.FC = () => {
             void loadTasks(1, true);
         }, [loadListsAndFolders, loadTasks])
     );
+
+    const measureAllDropTargets = useCallback(() => {
+        const bodyNode = bodyRef.current as unknown as {
+            measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+        if (bodyNode && typeof bodyNode.measureInWindow === 'function') {
+            bodyNode.measureInWindow((_x, y) => {
+                bodyTopRef.current = y;
+            });
+        }
+
+        const nextTargets: MeasuredListTarget[] = [];
+        dropChipRefs.current.forEach(({ view, listId }, key) => {
+            const measurable = view as unknown as {
+                measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+            };
+            if (typeof measurable.measureInWindow === 'function') {
+                measurable.measureInWindow((x, y, w, h) => {
+                    if (w > 0 && h > 0) {
+                        nextTargets.push({ key, listId, left: x, right: x + w, top: y, bottom: y + h });
+                    }
+                });
+            }
+        });
+        measuredTargets.current = nextTargets;
+    }, []);
+
+    useEffect(() => {
+        if (!draggingTask) {
+            measuredTargets.current = [];
+            return;
+        }
+        const frameId = requestAnimationFrame(() => measureAllDropTargets());
+        return () => cancelAnimationFrame(frameId);
+    }, [draggingTask, measureAllDropTargets]);
+
+    const registerDropChipRef = (key: string, listId: string | null) => (node: ComponentRef<typeof View> | null) => {
+        if (node) {
+            dropChipRefs.current.set(key, { view: node, listId });
+        } else {
+            dropChipRefs.current.delete(key);
+        }
+    };
+
+    const findTargetAtPoint = (moveX: number, moveY: number): MeasuredListTarget | undefined => {
+        return measuredTargets.current.find(
+            (target) =>
+                moveX >= target.left &&
+                moveX <= target.right &&
+                moveY >= target.top &&
+                moveY <= target.bottom
+        );
+    };
+
+    const handleMoveTaskToList = async (task: Task, targetListId: string | null) => {
+        const currentListId = task.list ?? null;
+        if (currentListId === targetListId) return;
+
+        // Actualización optimista tanto en lista actual como en resumen global
+        setAllTasksForCounts((prev) =>
+            prev.map((item) => (item._id === task._id ? { ...item, list: targetListId } : item))
+        );
+        if (selectedListId !== 'all' && selectedListId !== targetListId) {
+            setTasks((prev) => prev.filter((item) => item._id !== task._id));
+        } else {
+            setTasks((prev) =>
+                prev.map((item) => (item._id === task._id ? { ...item, list: targetListId } : item))
+            );
+        }
+
+        try {
+            const updated = await updateTask(task._id, { list: targetListId });
+            setAllTasksForCounts((prev) => prev.map((item) => (item._id === task._id ? updated : item)));
+        } catch {
+            setError('No se pudo mover la tarea a la lista seleccionada.');
+            void loadListsAndFolders();
+            void loadTasks(1, true);
+        }
+    };
+
+    const handleTaskDragStart = (task: Task, startY: number) => {
+        const bodyNode = bodyRef.current as unknown as {
+            measureInWindow?: (cb: (x: number, y: number, w: number, h: number) => void) => void;
+        } | null;
+        if (bodyNode && typeof bodyNode.measureInWindow === 'function') {
+            bodyNode.measureInWindow((_x, y) => {
+                bodyTopRef.current = y;
+            });
+        }
+        setDraggingTask(task);
+        setGhostTop(Math.max(8, startY - bodyTopRef.current - 24));
+        setActiveDropKey(null);
+    };
+
+    const handleTaskDragMove = (moveX: number, moveY: number) => {
+        if (moveY > 0) {
+            setGhostTop(Math.max(8, moveY - bodyTopRef.current - 24));
+            const hit = findTargetAtPoint(moveX, moveY);
+            setActiveDropKey(hit ? hit.key : null);
+        }
+    };
+
+    const handleTaskDragEnd = (task: Task, moveX: number, moveY: number) => {
+        const hit = moveY > 0 ? findTargetAtPoint(moveX, moveY) : undefined;
+        setDraggingTask(null);
+        setActiveDropKey(null);
+
+        if (hit) {
+            void handleMoveTaskToList(task, hit.listId);
+        }
+    };
+
+    const handleTaskDragCancel = () => {
+        setDraggingTask(null);
+        setActiveDropKey(null);
+    };
 
     const handleToggleComplete = async (task: Task) => {
         const nextCompleted = !task.completed;
@@ -194,7 +377,7 @@ const TasksScreen: React.FC = () => {
             const created = await createList(payload);
             setLists((prev) => [...prev, created]);
             setSelectedListId(created._id);
-            setSelectedSmartView('all');
+            setSelectedSmartView('inbox');
         } catch {
             setError('No se pudo crear la lista.');
         }
@@ -218,6 +401,7 @@ const TasksScreen: React.FC = () => {
             setLists((prev) => prev.filter((l) => l._id !== list._id));
             if (selectedListId === list._id) {
                 setSelectedListId('all');
+                setSelectedSmartView('inbox');
             }
             void loadTasks(1, true);
         } catch {
@@ -254,16 +438,17 @@ const TasksScreen: React.FC = () => {
 
     const counts: TaskDrawerCounts = useMemo(() => {
         const byList: Record<string, number> = {};
-        let all = 0;
+        let inbox = 0;
         let today = 0;
         let tomorrow = 0;
         let next7 = 0;
 
         for (const task of summarySource) {
             if (task.completed) continue;
-            all += 1;
             if (task.list) {
                 byList[task.list] = (byList[task.list] ?? 0) + 1;
+            } else {
+                inbox += 1;
             }
             const dueKey = task.dueDate?.slice(0, 10);
             if (dueKey) {
@@ -273,13 +458,17 @@ const TasksScreen: React.FC = () => {
             }
         }
 
-        return { all, today, tomorrow, next7, byList };
+        return { inbox, today, tomorrow, next7, byList };
     }, [summarySource, todayKey, tomorrowKey, next7EndKey]);
 
-    const isSmartDateFilter = selectedListId === 'all' && selectedSmartView !== 'all';
+    const isSmartView = selectedListId === 'all';
 
     const baseTasks = useMemo(() => {
-        if (!isSmartDateFilter) return tasks;
+        if (!isSmartView) return tasks;
+
+        if (selectedSmartView === 'inbox') {
+            return summarySource.filter((task) => !task.list);
+        }
 
         return summarySource.filter((task) => {
             if (task.completed) return false;
@@ -289,7 +478,7 @@ const TasksScreen: React.FC = () => {
             if (selectedSmartView === 'tomorrow') return dueKey === tomorrowKey;
             return dueKey >= todayKey && dueKey <= next7EndKey;
         });
-    }, [isSmartDateFilter, tasks, summarySource, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
+    }, [isSmartView, tasks, summarySource, selectedSmartView, todayKey, tomorrowKey, next7EndKey]);
 
     const listById = useMemo(() => new Map(lists.map((l) => [l._id, l])), [lists]);
     const activeList = selectedListId === 'all' ? null : listById.get(selectedListId) ?? null;
@@ -328,7 +517,43 @@ const TasksScreen: React.FC = () => {
                 </TouchableOpacity>
             </View>
 
-            <View style={styles.body}>
+            <View ref={bodyRef} style={styles.body}>
+                {draggingTask ? (
+                    <View style={styles.dropTray}>
+                        <Text style={styles.dropTrayLabel}>Suelta en una lista para mover “{draggingTask.title}”</Text>
+                        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.dropTrayChips}>
+                            <View
+                                ref={registerDropChipRef('inbox', null)}
+                                onLayout={measureAllDropTargets}
+                                style={[
+                                    styles.dropChip,
+                                    activeDropKey === 'inbox' && styles.dropChipActive,
+                                ]}
+                            >
+                                <Ionicons name="mail-outline" size={14} color="#EA580C" />
+                                <Text style={styles.dropChipText}>Bandeja de entrada</Text>
+                            </View>
+                            {lists.map((list) => {
+                                const chipKey = `list:${list._id}`;
+                                return (
+                                    <View
+                                        key={list._id}
+                                        ref={registerDropChipRef(chipKey, list._id)}
+                                        onLayout={measureAllDropTargets}
+                                        style={[
+                                            styles.dropChip,
+                                            activeDropKey === chipKey && styles.dropChipActive,
+                                        ]}
+                                    >
+                                        <Text style={styles.dropChipEmoji}>{list.icon || '📋'}</Text>
+                                        <Text style={styles.dropChipText}>{list.name}</Text>
+                                    </View>
+                                );
+                            })}
+                        </ScrollView>
+                    </View>
+                ) : null}
+
                 <ErrorBanner message={error} />
                 {loading ? (
                     <View style={styles.center}>
@@ -337,6 +562,7 @@ const TasksScreen: React.FC = () => {
                 ) : (
                     <FlatList
                         data={filteredTasks}
+                        scrollEnabled={!draggingTask}
                         keyExtractor={(item) => item._id}
                         contentContainerStyle={styles.listContent}
                         refreshing={refreshing}
@@ -347,7 +573,7 @@ const TasksScreen: React.FC = () => {
                             void loadTasks(1, true);
                         }}
                         onEndReached={() => {
-                            if (!isSmartDateFilter && !loadingMore && hasMore && !loading) {
+                            if (!isSmartView && !loadingMore && hasMore && !loading) {
                                 const nextPage = page + 1;
                                 setPage(nextPage);
                                 void loadTasks(nextPage, false);
@@ -366,8 +592,23 @@ const TasksScreen: React.FC = () => {
                         }
                         renderItem={({ item }) => {
                             const itemList = item.list ? listById.get(item.list) : undefined;
+                            const isBeingDragged = draggingTask?._id === item._id;
                             return (
-                                <View style={[styles.card, item.completed && styles.cardDone]}>
+                                <View
+                                    style={[
+                                        styles.card,
+                                        item.completed && styles.cardDone,
+                                        isBeingDragged && styles.cardDragging,
+                                    ]}
+                                >
+                                    <TaskDragHandle
+                                        label={`Arrastrar tarea ${item.title}`}
+                                        onStart={(y) => handleTaskDragStart(item, y)}
+                                        onMove={handleTaskDragMove}
+                                        onEnd={(x, y) => handleTaskDragEnd(item, x, y)}
+                                        onCancel={handleTaskDragCancel}
+                                    />
+
                                     <TouchableOpacity
                                         onPress={() => void handleToggleComplete(item)}
                                         style={styles.checkBtn}
@@ -417,6 +658,15 @@ const TasksScreen: React.FC = () => {
                         }}
                     />
                 )}
+
+                {draggingTask ? (
+                    <View pointerEvents="none" style={[styles.floatingTaskGhost, { top: ghostTop }]}>
+                        <Ionicons name="reorder-two" size={18} color={colors.accentPrimary} />
+                        <Text numberOfLines={1} style={styles.floatingTaskTitle}>
+                            {draggingTask.title}
+                        </Text>
+                    </View>
+                ) : null}
             </View>
 
             <ListsTreeDrawer
@@ -436,7 +686,7 @@ const TasksScreen: React.FC = () => {
                 onSelectList={(id) => {
                     setSelectedListId(id);
                     if (id !== 'all') {
-                        setSelectedSmartView('all');
+                        setSelectedSmartView('inbox');
                     }
                     setPage(1);
                 }}
@@ -507,7 +757,49 @@ const styles = StyleSheet.create({
         fontWeight: '600',
         color: colors.textSecondary,
     },
-    body: { flex: 1, paddingHorizontal: spacing[4] },
+    body: { flex: 1, paddingHorizontal: spacing[4], position: 'relative' },
+    dropTray: {
+        marginTop: spacing[2],
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: colors.accentPrimary,
+        backgroundColor: colors.accentSoft,
+        padding: spacing[2],
+        gap: 6,
+    },
+    dropTrayLabel: {
+        fontSize: typography.xs,
+        fontWeight: '600',
+        color: colors.accentPrimary,
+    },
+    dropTrayChips: {
+        gap: spacing[2],
+        paddingVertical: 2,
+    },
+    dropChip: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        borderRadius: radius.md,
+        borderWidth: 1,
+        borderColor: colors.borderDefault,
+        backgroundColor: colors.bgSurface,
+        paddingHorizontal: spacing[3],
+        paddingVertical: 6,
+    },
+    dropChipActive: {
+        borderColor: colors.accentPrimary,
+        backgroundColor: '#DBEAFE',
+        borderWidth: 2,
+    },
+    dropChipEmoji: {
+        fontSize: 14,
+    },
+    dropChipText: {
+        fontSize: typography.xs,
+        fontWeight: '600',
+        color: colors.textPrimary,
+    },
     center: { flex: 1, justifyContent: 'center', alignItems: 'center' },
     listContent: { paddingTop: spacing[3], paddingBottom: 110, gap: spacing[2] },
     card: {
@@ -520,7 +812,9 @@ const styles = StyleSheet.create({
         padding: spacing[3],
     },
     cardDone: { opacity: 0.7 },
-    checkBtn: { paddingRight: spacing[3] },
+    cardDragging: { opacity: 0.3 },
+    taskDragHandle: { paddingRight: spacing[1], paddingVertical: 4 },
+    checkBtn: { paddingRight: spacing[2] },
     cardBody: { flex: 1 },
     taskTitle: { fontSize: typography.base, fontWeight: '600', color: colors.textPrimary },
     taskTitleDone: { textDecorationLine: 'line-through', color: colors.textMuted },
@@ -532,6 +826,27 @@ const styles = StyleSheet.create({
         color: colors.accentPrimary,
     },
     deleteBtn: { paddingLeft: spacing[2], paddingVertical: 4 },
+    floatingTaskGhost: {
+        position: 'absolute',
+        left: spacing[4],
+        right: spacing[4],
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: spacing[2],
+        backgroundColor: colors.bgSurface,
+        borderRadius: radius.md,
+        borderWidth: 1.5,
+        borderColor: colors.accentPrimary,
+        paddingHorizontal: spacing[3],
+        paddingVertical: spacing[3],
+        elevation: 8,
+    },
+    floatingTaskTitle: {
+        flex: 1,
+        fontSize: typography.sm,
+        fontWeight: '700',
+        color: colors.textPrimary,
+    },
 });
 
 export default TasksScreen;
